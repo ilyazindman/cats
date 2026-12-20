@@ -138,6 +138,8 @@ function Upload({ session }) {
   const [busy, setBusy] = useState(false);
   const selection = useRef(0);
   const staged = useRef(null);
+  const photoInput = useRef(null);
+  const fileInput = useRef(null);
   useEffect(() => {
     if (!file) return;
     const objectUrl = URL.createObjectURL(file);
@@ -146,6 +148,8 @@ function Upload({ session }) {
   }, [file]);
   async function choose(event) {
     const picked = event.target.files?.[0];
+    if (!picked) return;
+    event.target.value = '';
     const request = ++selection.current;
     staged.current = null;
     setError('');
@@ -155,7 +159,6 @@ function Upload({ session }) {
     setChecking(false);
     setLocating(false);
     setLocationMessage('');
-    if (!picked) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(picked.type) || picked.size > 20 * 1024 * 1024) {
       setError('Choose a JPEG, PNG, or WebP photo under 20 MB.');
       return;
@@ -169,7 +172,7 @@ function Upload({ session }) {
       setSuggested(point);
       setPin(point);
       setLocationMessage(point ? 'Photo GPS imported. Check the spot before publishing.'
-        : 'This copy has no usable GPS tag. Try the original file, or tap the map to place a pin.');
+        : 'This copy has no usable GPS tag. Try Browse files to select the original, or tap the map to place a pin.');
     } catch {
       if (request === selection.current) setLocationMessage('Could not read the photo metadata. Tap the map to place a pin.');
     } finally {
@@ -227,8 +230,17 @@ function Upload({ session }) {
     <h1>Add a sighting</h1>
     <form className="upload-grid" onSubmit={submit}>
       <section className="panel form-panel">
-        <label>Cat photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={choose} disabled={busy} required /></label>
+        <h2>Cat photo</h2>
+        <div className="actions">
+          <button type="button" onClick={() => photoInput.current.click()} disabled={busy}>Choose photo</button>
+          <button type="button" onClick={() => fileInput.current.click()} disabled={busy}>Browse files</button>
+        </div>
+        <div hidden>
+          <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={choose} />
+          <input ref={fileInput} type="file" onChange={choose} />
+        </div>
         <small>JPEG, PNG, or WebP · Up to 20 MB</small>
+        {file && <small>{file.name}</small>}
         {file && preview && <img className="upload-preview" src={preview} alt="Selected cat" />}
         <label>The cat’s story <span className="optional">(optional)</span>
           <textarea rows="5" maxLength="2000" value={story} onChange={(event) => setStory(event.target.value)} disabled={busy} />
