@@ -139,7 +139,7 @@ function Upload({ session }) {
   const selection = useRef(0);
   const staged = useRef(null);
   const photoInput = useRef(null);
-  const fileInput = useRef(null);
+  const locationMap = useRef(null);
   useEffect(() => {
     if (!file) return;
     const objectUrl = URL.createObjectURL(file);
@@ -172,9 +172,9 @@ function Upload({ session }) {
       setSuggested(point);
       setPin(point);
       setLocationMessage(point ? 'Photo GPS imported. Check the spot before publishing.'
-        : 'This copy has no usable GPS tag. Try Browse files to select the original, or tap the map to place a pin.');
+        : 'Where was this photo taken?');
     } catch {
-      if (request === selection.current) setLocationMessage('Could not read the photo metadata. Tap the map to place a pin.');
+      if (request === selection.current) setLocationMessage('Where was this photo taken?');
     } finally {
       if (request === selection.current) setChecking(false);
     }
@@ -197,6 +197,12 @@ function Upload({ session }) {
       setLocating(false);
       setLocationMessage('Using your current location. Check that it matches where you took the photo.');
     }, failed, { timeout: 10000 });
+  }
+  function placePin() {
+    ++selection.current;
+    setLocating(false);
+    setLocationMessage('Tap the map or move it under the crosshair to place a pin.');
+    locationMap.current?.getCanvas().focus();
   }
   function pickLocation(point) {
     ++selection.current;
@@ -231,13 +237,9 @@ function Upload({ session }) {
     <form className="upload-grid" onSubmit={submit}>
       <section className="panel form-panel">
         <h2>Cat photo</h2>
-        <div className="actions">
-          <button type="button" onClick={() => photoInput.current.click()} disabled={busy}>Choose photo</button>
-          <button type="button" onClick={() => fileInput.current.click()} disabled={busy}>Browse files</button>
-        </div>
+        <button type="button" onClick={() => photoInput.current.click()} disabled={busy}>Choose photo</button>
         <div hidden>
           <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={choose} />
-          <input ref={fileInput} type="file" onChange={choose} />
         </div>
         <small>JPEG, PNG, or WebP · Up to 20 MB</small>
         {file && <small>{file.name}</small>}
@@ -250,9 +252,12 @@ function Upload({ session }) {
         <h2>Location</h2>
         <p aria-live="polite">{locationMessage || 'Choose a photo, then confirm where it was taken.'}</p>
         {file && !checking && <>
-          {!suggested && navigator.geolocation && <button type="button" disabled={busy || locating}
-            onClick={useCurrentLocation}>Use my current location</button>}
-          <WorldMap key={preview} center={suggested} onPick={pickLocation} />
+          {!pin && <div className="actions">
+            {navigator.geolocation && <button type="button" disabled={busy || locating}
+              onClick={useCurrentLocation}>Use my current location</button>}
+            <button type="button" disabled={busy} onClick={placePin}>Place a pin</button>
+          </div>}
+          <WorldMap key={preview} center={suggested} onPick={pickLocation} mapRef={locationMap} />
         </>}
         {pin && <small>Selected pin: {pin[1].toFixed(4)}, {pin[0].toFixed(4)}</small>}
         <button className="primary" disabled={!file || !pin || checking || locating || busy}>{busy ? 'Publishing…' : 'Publish sighting'}</button>
