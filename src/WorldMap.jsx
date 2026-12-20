@@ -127,11 +127,13 @@ export default function WorldMap({ sightings = [], onOpen, center, onPick, mapRe
       map.on('move', schedule);
       map.on('idle', schedule);
     } else {
-      map.on('moveend', () => {
+      map.on('moveend', (event) => {
+        if (!event.originalEvent && !event.picked) return;
+        if (event.originalEvent?.type === 'resize') return;
         const { lng, lat } = map.getCenter().wrap();
         state.current.onPick([lng, lat]);
       });
-      map.on('click', ({ lngLat }) => map.easeTo({ center: lngLat.wrap(), duration: 170 }));
+      map.on('click', ({ lngLat }) => map.easeTo({ center: lngLat.wrap(), duration: 170 }, { picked: true }));
     }
     let fallback = false;
     map.on('error', () => {

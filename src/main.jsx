@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { gps } from 'exifr';
+import { photoLocation } from './photoLocation.js';
 import WorldMap from './WorldMap.jsx';
 import { api, listPublished, mapStyle, photoUrl, supabase } from './data.js';
 import './theme.css';
@@ -131,6 +131,8 @@ function Upload({ session }) {
   const [suggested, setSuggested] = useState(null);
   const [pin, setPin] = useState(null);
   const [locationMessage, setLocationMessage] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [story, setStory] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -150,6 +152,8 @@ function Upload({ session }) {
     setSuggested(null);
     setPin(null);
     setFile(null);
+    setChecking(false);
+    setLocating(false);
     setLocationMessage('');
     if (!picked) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(picked.type) || picked.size > 20 * 1024 * 1024) {
@@ -157,20 +161,49 @@ function Upload({ session }) {
       return;
     }
     setFile(picked);
+    setChecking(true);
     setLocationMessage('Checking the photo for GPS data…');
-    const coordinates = await gps(picked).catch(() => null);
-    if (request !== selection.current) return;
-    if (coordinates && Number.isFinite(coordinates.latitude) && Math.abs(coordinates.latitude) <= 85 &&
-        Number.isFinite(coordinates.longitude) && Math.abs(coordinates.longitude) <= 180) {
-      const point = [coordinates.longitude, coordinates.latitude];
+    try {
+      const point = await photoLocation(picked);
+      if (request !== selection.current) return;
       setSuggested(point);
       setPin(point);
-      setLocationMessage('GPS pin suggested. Check the spot before publishing.');
-    } else setLocationMessage('No GPS pin available. Move the map or tap a spot to place a pin.');
+      setLocationMessage(point ? 'Photo GPS imported. Check the spot before publishing.'
+        : 'This copy has no usable GPS tag. Try the original file, or tap the map to place a pin.');
+    } catch {
+      if (request === selection.current) setLocationMessage('Could not read the photo metadata. Tap the map to place a pin.');
+    } finally {
+      if (request === selection.current) setChecking(false);
+    }
+  }
+  function useCurrentLocation() {
+    const request = ++selection.current;
+    setLocating(true);
+    setLocationMessage('Finding your current location…');
+    function failed() {
+      if (request !== selection.current) return;
+      setLocating(false);
+      setLocationMessage('Current location unavailable. Tap the map to choose a spot.');
+    }
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (request !== selection.current) return;
+      if (Math.abs(coords.latitude) > 85) return failed();
+      const point = [coords.longitude, coords.latitude];
+      setSuggested(point);
+      setPin(point);
+      setLocating(false);
+      setLocationMessage('Using your current location. Check that it matches where you took the photo.');
+    }, failed, { timeout: 10000 });
+  }
+  function pickLocation(point) {
+    ++selection.current;
+    setLocating(false);
+    setPin(point);
+    setLocationMessage('Pin placed manually. Check the spot before publishing.');
   }
   async function submit(event) {
     event.preventDefault();
-    if (busy || !file || !pin) return;
+    if (busy || checking || locating || !file || !pin) return;
     setBusy(true);
     setError('');
     try {
@@ -204,9 +237,13 @@ function Upload({ session }) {
       <section className="panel form-panel">
         <h2>Location</h2>
         <p aria-live="polite">{locationMessage || 'Choose a photo, then confirm where it was taken.'}</p>
-        {file && <WorldMap center={suggested} onPick={setPin} />}
+        {file && !checking && <>
+          {!suggested && navigator.geolocation && <button type="button" disabled={busy || locating}
+            onClick={useCurrentLocation}>Use my current location</button>}
+          <WorldMap key={preview} center={suggested} onPick={pickLocation} />
+        </>}
         {pin && <small>Selected pin: {pin[1].toFixed(4)}, {pin[0].toFixed(4)}</small>}
-        <button className="primary" disabled={!file || !pin || busy}>{busy ? 'Publishing…' : 'Publish sighting'}</button>
+        <button className="primary" disabled={!file || !pin || checking || locating || busy}>{busy ? 'Publishing…' : 'Publish sighting'}</button>
         {error && <p className="error" role="alert">{error}</p>}
       </section>
     </form>
